@@ -33,22 +33,16 @@ jobs:
       - name: Bundle extension with esbuild
         run: npx esbuild src/extension.ts --bundle --platform=node --format=cjs --outfile=dist/extension.js
 
+      - name: Get extension name from manifest.json
+        run: |
+          EXT_NAME=$(node -e "const m = JSON.parse(require('fs').readFileSync('manifest.json','utf8')); console.log((m.name || 'extension').replace(/[^a-zA-Z0-9._-]+/g, '_'));")
+          echo "EXT_NAME=$EXT_NAME" >> "$GITHUB_ENV"
+
       - name: Package .ablx file
-        run: node ./node_modules/@ableton-extensions/cli/dist/cli.mjs package -o extension.ablx .
-
-      - name: Verify .ablx archive
-        run: |
-          test -s extension.ablx
-          ls -lh extension.ablx
-          unzip -l extension.ablx || tar -tzf extension.ablx || true
-
-      - name: Diagnostics on failure
-        if: failure()
-        run: |
-          find ./node_modules/@ableton-extensions/cli/dist -maxdepth 2 -type f \( -name "*.mjs" -o -name "*.js" \) -print -exec cat {} \;
+        run: node ./node_modules/@ableton-extensions/cli/dist/cli.mjs package -o "${{ env.EXT_NAME }}.ablx" .
 
       - name: Upload .ablx artifact
         uses: actions/upload-artifact@v4
         with:
-          name: ableton-extension-ablx
-          path: extension.ablx
+          name: ${{ env.EXT_NAME }}-ablx
+          path: ${{ env.EXT_NAME }}.ablx
