@@ -1,0 +1,54 @@
+name: Build Ableton Extension (.ablx)
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build-ablx:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Check SDK archives in vendor/
+        run: |
+          if ! ls vendor/*.tgz 1> /dev/null 2>&1; then
+            echo "Ошибка: не найдены .tgz файлы SDK и CLI в папке vendor/"
+            exit 1
+          fi
+
+      - name: Install dependencies and local SDK packages
+        run: |
+          npm install
+          npm install --no-save ./vendor/*.tgz
+
+      - name: Bundle extension with esbuild
+        run: npx esbuild src/extension.ts --bundle --platform=node --format=cjs --outfile=dist/extension.js
+
+      - name: Package .ablx file
+        run: node ./node_modules/@ableton-extensions/cli/dist/cli.mjs package -o extension.ablx .
+
+      - name: Verify .ablx archive
+        run: |
+          test -s extension.ablx
+          ls -lh extension.ablx
+          unzip -l extension.ablx || tar -tzf extension.ablx || true
+
+      - name: Diagnostics on failure
+        if: failure()
+        run: |
+          find ./node_modules/@ableton-extensions/cli/dist -maxdepth 2 -type f \( -name "*.mjs" -o -name "*.js" \) -print -exec cat {} \;
+
+      - name: Upload .ablx artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ableton-extension-ablx
+          path: extension.ablx
