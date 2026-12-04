@@ -1,5 +1,5 @@
 {
-  "name": "My Custom Extension",
+  "name": "fadeizm",
   "author": "LESTR",
   "entry": "dist/extension.js",
   "version": "1.0.0",
