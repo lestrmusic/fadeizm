@@ -90,21 +90,23 @@ function buildDialogUrl(): string {
 
   .content {
     flex: 1;
-    padding: 14px 16px 10px 16px;
+    padding: 12px 16px 10px 16px;
     display: flex;
     flex-direction: column;
     justify-content: space-between;
-    gap: 10px;
+    gap: 8px;
   }
 
   fieldset.group {
     border: 1px solid #7d8991;
     border-radius: 6px;
-    padding: 10px 14px 12px 14px;
+    padding: 8px 14px 10px 14px;
   }
 
   fieldset.group legend {
-    padding: 0 6px;
+    margin: 0 auto;
+    padding: 0 8px;
+    text-align: center;
     font-size: 12px;
     color: #dce4ea;
     letter-spacing: 0.2px;
@@ -113,7 +115,7 @@ function buildDialogUrl(): string {
   .options-grid {
     display: grid;
     grid-template-columns: 1fr 1fr;
-    gap: 10px 16px;
+    gap: 8px 16px;
     margin-top: 2px;
   }
 
@@ -175,8 +177,8 @@ function buildDialogUrl(): string {
     border: 1px solid #6b767e;
     border-radius: 6px;
     background: #262f35;
-    padding: 8px 11px;
-    font-size: 10.5px;
+    padding: 10px 14px;
+    font-size: 12.6px;
     line-height: 1.42;
     letter-spacing: 0.2px;
     color: #cfd8de;
@@ -190,17 +192,20 @@ function buildDialogUrl(): string {
 
   .actions {
     display: flex;
+    justify-content: center;
     gap: 10px;
+    width: 80%;
+    margin: 0 auto;
   }
 
   .btn {
     flex: 1;
-    height: 34px;
-    border-radius: 6px;
+    height: 27px;
+    border-radius: 5px;
     border: 1px solid #8a969e;
     background: #2c353c;
     color: #eef3f7;
-    font-size: 13px;
+    font-size: 11px;
     font-weight: 500;
     cursor: pointer;
     transition: background 0.12s ease, border-color 0.12s ease;
@@ -228,23 +233,18 @@ function buildDialogUrl(): string {
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: 6px;
+    gap: 7px;
     padding-top: 2px;
     color: #96a3ac;
-    font-size: 11px;
+    font-size: 13.2px;
     letter-spacing: 0.2px;
     pointer-events: none;
     cursor: default;
   }
 
   .footer svg {
-    width: 13px;
-    height: 13px;
-    stroke: #96a3ac;
-    fill: none;
-    stroke-width: 1.8;
-    stroke-linecap: round;
-    stroke-linejoin: round;
+    width: 16px;
+    height: 16px;
     flex-shrink: 0;
   }
 </style>
@@ -256,7 +256,7 @@ function buildDialogUrl(): string {
     </div>
     <div class="content">
       <fieldset class="group">
-        <legend>Fade Duration</legend>
+        <legend align="center">Fade Duration</legend>
         <div class="options-grid" id="options">
           <div class="option selected" data-ms="1" role="checkbox" aria-checked="true" tabindex="0">
             <div class="checkbox">
@@ -290,15 +290,25 @@ function buildDialogUrl(): string {
       </div>
 
       <div class="actions">
-        <button type="button" class="btn" id="cancelBtn">Cancel</button>
         <button type="button" class="btn btn-primary" id="applyBtn">Apply</button>
+        <button type="button" class="btn" id="cancelBtn">Cancel</button>
       </div>
 
       <div class="footer">
         <svg viewBox="0 0 24 24" aria-hidden="true">
-          <rect x="2.5" y="2.5" width="19" height="19" rx="5" ry="5"></rect>
-          <circle cx="12" cy="12" r="4.2"></circle>
-          <circle cx="17.5" cy="6.5" r="0.9" fill="#96a3ac" stroke="none"></circle>
+          <defs>
+            <radialGradient id="igGrad" cx="30%" cy="107%" r="150%">
+              <stop offset="0%" stop-color="#fdf497" />
+              <stop offset="5%" stop-color="#fdf497" />
+              <stop offset="45%" stop-color="#fd5949" />
+              <stop offset="60%" stop-color="#d6249f" />
+              <stop offset="90%" stop-color="#285AEB" />
+            </radialGradient>
+          </defs>
+          <rect x="1" y="1" width="22" height="22" rx="5.5" ry="5.5" fill="url(#igGrad)" />
+          <rect x="5" y="5" width="14" height="14" rx="3.8" ry="3.8" fill="none" stroke="#ffffff" stroke-width="1.8" />
+          <circle cx="12" cy="12" r="3.3" fill="none" stroke="#ffffff" stroke-width="1.8" />
+          <circle cx="16.3" cy="7.7" r="1.05" fill="#ffffff" />
         </svg>
         <span>instagram.com/lestrmusic</span>
       </div>
@@ -719,7 +729,7 @@ export function activate(activation: ActivationContext): void {
   void context.ui
     .registerContextMenuAction(
       "AudioTrack.ArrangementSelection",
-      "fadeizm",
+      "apply fades",
       "fadeizm.openDialog",
     )
     .catch((e) => console.error("fadeizm menu registration error:", e));
