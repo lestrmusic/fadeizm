@@ -8,10 +8,8 @@ import {
   type ActivationContext,
   type ArrangementSelection,
   type ExtensionContext,
-  type Handle,
 } from "@ableton-extensions/sdk";
 
-const FADE_MS = 3;
 const EPS = 1e-6;
 
 interface ClipTarget {
@@ -39,7 +37,7 @@ function sanitizeFileName(name: string): string {
 }
 
 /**
- * Применяет плавный косинусный fade-in и fade-out (3 мс) напрямую к WAV-буферу.
+ * Применяет плавный косинусный fade-in и fade-out заданной длительности (в мс) к WAV-буферу.
  * Поддерживает 16-bit PCM, 24-bit PCM, 32-bit PCM, 32-bit IEEE Float и WAVE_FORMAT_EXTENSIBLE.
  */
 function applyWavFades(buffer: Buffer, fadeMs: number): Buffer {
@@ -127,7 +125,6 @@ function applyWavFades(buffer: Buffer, fadeMs: number): Buffer {
   };
 
   for (let i = 0; i < fadeFrames; i++) {
-    // Плавная кривая без щелчков на краях (0 в самом первом/последнем сэмпле)
     const t = i / fadeFrames;
     const gain = 0.5 * (1 - Math.cos(Math.PI * t));
 
@@ -143,30 +140,49 @@ function applyWavFades(buffer: Buffer, fadeMs: number): Buffer {
   return out;
 }
 
-async function processTargets(
+async function applyFadesToSelection(
   context: ExtensionContext<"1.0.0">,
-  targets: ClipTarget[],
+  selection: ArrangementSelection,
+  fadeMs: number,
 ): Promise<void> {
-  const activeTargets = targets.filter((t) => !t.clip.muted && t.clip.duration > EPS);
-  if (activeTargets.length === 0) {
+  const tracks = selection.selected_lanes
+    .map((handle) => context.getObjectFromHandle(handle, DataModelObject))
+    .filter((obj): obj is AudioTrack<"1.0.0"> => obj instanceof AudioTrack);
+
+  const targets: ClipTarget[] = [];
+  for (const track of tracks) {
+    for (const clip of track.arrangementClips) {
+      if (
+        clip instanceof AudioClip &&
+        !clip.muted &&
+        clip.duration > EPS &&
+        clip.endTime > selection.time_selection_start + EPS &&
+        clip.startTime < selection.time_selection_end - EPS
+      ) {
+        targets.push({ track, clip });
+      }
+    }
+  }
+
+  if (targets.length === 0) {
     console.log("fadeizm: нет активных аудиоклипов для обработки.");
     return;
   }
 
   await context.ui.withinProgressDialog(
-    "fadeizm: Apply 3ms Fades",
+    `fadeizm ${fadeMs}ms`,
     { progress: 0 },
     async (update, abortSignal) => {
       const processed: ProcessedClip[] = [];
       const tempFilesToClean: string[] = [];
 
       try {
-        for (let i = 0; i < activeTargets.length; i++) {
+        for (let i = 0; i < targets.length; i++) {
           if (abortSignal.aborted) return;
 
-          const { track, clip } = activeTargets[i]!;
-          const progress = Math.round((i / activeTargets.length) * 80);
-          await update(`Обработка ${i + 1}/${activeTargets.length}: ${clip.name || "Audio Clip"}`, progress);
+          const { track, clip } = targets[i]!;
+          const progress = Math.round((i / targets.length) * 80);
+          await update(`Обработка ${i + 1}/${targets.length}: ${clip.name || "Audio Clip"}`, progress);
 
           const startTime = clip.startTime;
           const endTime = clip.endTime;
@@ -185,10 +201,10 @@ async function processTargets(
           }
 
           const rawWav = await fs.readFile(renderedPath);
-          const fadedWav = applyWavFades(rawWav, FADE_MS);
+          const fadedWav = applyWavFades(rawWav, fadeMs);
 
           const tempDir = context.environment.tempDirectory ?? path.dirname(renderedPath);
-          const outFileName = `${sanitizeFileName(name)}_fadeizm_${Date.now()}_${i}.wav`;
+          const outFileName = `${sanitizeFileName(name)}_fadeizm_${fadeMs}ms_${Date.now()}_${i}.wav`;
           const outPath = path.join(tempDir, outFileName);
 
           await fs.writeFile(outPath, fadedWav);
@@ -247,51 +263,27 @@ async function processTargets(
 export function activate(activation: ActivationContext): void {
   const context = initialize(activation, "1.0.0");
 
-  context.commands.registerCommand("fadeizm.applyToSelection", (arg: unknown) => {
-    void (async () => {
-      const selection = arg as ArrangementSelection;
-      const tracks = selection.selected_lanes
-        .map((handle) => context.getObjectFromHandle(handle, DataModelObject))
-        .filter((obj): obj is AudioTrack<"1.0.0"> => obj instanceof AudioTrack);
-
-      const targets: ClipTarget[] = [];
-      for (const track of tracks) {
-        for (const clip of track.arrangementClips) {
-          if (
-            clip instanceof AudioClip &&
-            clip.endTime > selection.time_selection_start + EPS &&
-            clip.startTime < selection.time_selection_end - EPS
-          ) {
-            targets.push({ track, clip });
-          }
-        }
-      }
-
-      await processTargets(context, targets);
-    })().catch((e) => console.error("fadeizm error:", e));
+  context.commands.registerCommand("fadeizm.apply1ms", (arg: unknown) => {
+    void applyFadesToSelection(context, arg as ArrangementSelection, 1).catch((e) =>
+      console.error("fadeizm 1ms error:", e),
+    );
   });
 
-  context.commands.registerCommand("fadeizm.applyToClip", (arg: unknown) => {
-    void (async () => {
-      const clip = context.getObjectFromHandle(arg as Handle, AudioClip);
-      const parent = clip.parent;
-      if (!(parent instanceof AudioTrack)) {
-        console.log("fadeizm: поддерживаются только аудиоклипы в Arrangement View.");
-        return;
-      }
-      await processTargets(context, [{ track: parent, clip }]);
-    })().catch((e) => console.error("fadeizm error:", e));
+  context.commands.registerCommand("fadeizm.apply3ms", (arg: unknown) => {
+    void applyFadesToSelection(context, arg as ArrangementSelection, 3).catch((e) =>
+      console.error("fadeizm 3ms error:", e),
+    );
   });
 
   void context.ui.registerContextMenuAction(
     "AudioTrack.ArrangementSelection",
-    "fadeizm: Apply 3ms Fades",
-    "fadeizm.applyToSelection",
+    "1ms",
+    "fadeizm.apply1ms",
   );
 
   void context.ui.registerContextMenuAction(
-    "AudioClip",
-    "fadeizm: Apply 3ms Fades",
-    "fadeizm.applyToClip",
+    "AudioTrack.ArrangementSelection",
+    "3ms",
+    "fadeizm.apply3ms",
   );
 }
