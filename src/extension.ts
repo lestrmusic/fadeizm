@@ -14,12 +14,20 @@ const EPS = 1e-6;
 const DUAL_MONO_TOLERANCE = 1e-4;
 const RENDER_TAIL_ROUNDING_SEC = 0.002;
 const DIALOG_WIDTH = 380;
-const DIALOG_HEIGHT = 360;
+const DIALOG_HEIGHT = 430;
 const ERROR_DIALOG_WIDTH = 360;
 const ERROR_DIALOG_HEIGHT = 200;
-const ALLOWED_FADES_MS = new Set([1, 3, 10, 20]);
+const MIN_FADE_MS = 1;
+const MAX_FADE_MS = 500;
 
 type ClipWarpMode = AudioClip<"1.0.0">["warpMode"];
+type FadeShape = "default" | "s-style";
+
+interface FadeOptions {
+  fadeMs: number;
+  fadeOutOnly: boolean;
+  shape: FadeShape;
+}
 
 interface ClipTarget {
   track: AudioTrack<"1.0.0">;
@@ -66,6 +74,36 @@ function escapeHtml(value: string): string {
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&#39;");
+}
+
+function parseDialogResult(raw: string): FadeOptions | null {
+  if (!raw || raw === "cancel") {
+    return null;
+  }
+
+  try {
+    const parsed = JSON.parse(raw) as {
+      fadeMs?: unknown;
+      fadeOutOnly?: unknown;
+      shape?: unknown;
+    };
+    if (!parsed || typeof parsed !== "object") {
+      return null;
+    }
+
+    const msNum = Number(parsed.fadeMs);
+    if (!Number.isFinite(msNum)) {
+      return null;
+    }
+
+    const fadeMs = clamp(Math.round(msNum), MIN_FADE_MS, MAX_FADE_MS);
+    const fadeOutOnly = Boolean(parsed.fadeOutOnly);
+    const shape: FadeShape = parsed.shape === "s-style" ? "s-style" : "default";
+
+    return { fadeMs, fadeOutOnly, shape };
+  } catch {
+    return null;
+  }
 }
 
 function buildDialogUrl(clipCount: number): string {
@@ -130,7 +168,7 @@ function buildDialogUrl(clipCount: number): string {
     display: flex;
     flex-direction: column;
     justify-content: space-between;
-    gap: 7px;
+    gap: 8px;
   }
 
   .selection-status {
@@ -147,7 +185,7 @@ function buildDialogUrl(clipCount: number): string {
   fieldset.group {
     border: 1px solid #7d8991;
     border-radius: 6px;
-    padding: 7px 14px 9px 14px;
+    padding: 7px 14px 10px 14px;
   }
 
   fieldset.group legend {
@@ -166,23 +204,27 @@ function buildDialogUrl(clipCount: number): string {
     margin-top: 2px;
   }
 
-  .option {
+  .option,
+  .shape-option,
+  .direction-option {
     display: flex;
     align-items: center;
-    gap: 10px;
-    padding: 5px 8px;
+    gap: 9px;
+    padding: 4px 7px;
     border-radius: 5px;
     cursor: pointer;
     transition: background 0.12s ease;
   }
 
-  .option:hover {
+  .option:hover,
+  .shape-option:hover,
+  .direction-option:hover {
     background: rgba(255, 255, 255, 0.05);
   }
 
   .checkbox {
-    width: 18px;
-    height: 18px;
+    width: 17px;
+    height: 17px;
     border: 1.5px solid #8a969e;
     border-radius: 4px;
     background: #252d33;
@@ -194,8 +236,8 @@ function buildDialogUrl(clipCount: number): string {
   }
 
   .checkbox svg {
-    width: 12px;
-    height: 12px;
+    width: 11px;
+    height: 11px;
     opacity: 0;
     stroke: #1b2227;
     stroke-width: 2.8;
@@ -205,12 +247,12 @@ function buildDialogUrl(clipCount: number): string {
     transition: opacity 0.1s ease;
   }
 
-  .option.selected .checkbox {
+  .selected .checkbox {
     background: #59b4d9;
     border-color: #59b4d9;
   }
 
-  .option.selected .checkbox svg {
+  .selected .checkbox svg {
     opacity: 1;
   }
 
@@ -220,15 +262,105 @@ function buildDialogUrl(clipCount: number): string {
     font-weight: 500;
   }
 
+  .custom-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-top: 8px;
+    padding: 0 7px;
+    transition: opacity 0.15s ease;
+  }
+
+  .custom-row.dimmed {
+    opacity: 0.42;
+  }
+
+  .custom-row.dimmed:hover {
+    opacity: 0.68;
+  }
+
+  .custom-label {
+    font-size: 12.5px;
+    color: #dce4ea;
+    font-weight: 500;
+    white-space: nowrap;
+  }
+
+  .custom-input {
+    width: 96px;
+    height: 26px;
+    padding: 0 8px;
+    border-radius: 4px;
+    border: 1.5px solid #8a969e;
+    background: #21282e;
+    color: #eef3f7;
+    font-family: inherit;
+    font-size: 12.5px;
+    font-weight: 500;
+    text-align: center;
+    outline: none;
+    user-select: text;
+    -webkit-user-select: text;
+    transition: border-color 0.12s ease, background 0.12s ease;
+  }
+
+  .custom-row:not(.dimmed) .custom-input {
+    border-color: #59b4d9;
+    background: #1d242a;
+  }
+
+  .custom-input:focus {
+    border-color: #74c5e6;
+  }
+
+  .shape-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-top: 8px;
+    padding: 0 7px;
+  }
+
+  .shape-label {
+    font-size: 12.5px;
+    color: #dce4ea;
+    font-weight: 500;
+    white-space: nowrap;
+  }
+
+  .shape-options {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .shape-option .option-label {
+    font-size: 12.5px;
+  }
+
+  .direction-row {
+    display: flex;
+    justify-content: center;
+    margin-top: 8px;
+    padding-top: 7px;
+    border-top: 1px solid #48545e;
+  }
+
+  .direction-option .option-label {
+    font-size: 12.5px;
+  }
+
   .notice-box {
     border: 1.5px solid #e3b256;
     border-radius: 7px;
     background: #363329;
     box-shadow: inset 0 0 0 1px rgba(227, 178, 86, 0.18);
     padding: 9px 13px;
-    font-size: 12.4px;
+    font-size: 12.3px;
     font-weight: 400;
-    line-height: 1.42;
+    line-height: 1.4;
     letter-spacing: 0.15px;
     color: #f2ede2;
     text-align: center;
@@ -313,7 +445,7 @@ function buildDialogUrl(clipCount: number): string {
 
       <fieldset class="group">
         <legend>Fade Duration</legend>
-        <div class="options-grid" id="options">
+        <div class="options-grid" id="presetOptions">
           <div class="option selected" data-ms="1" role="checkbox" aria-checked="true" tabindex="0">
             <div class="checkbox">
               <svg viewBox="0 0 14 14"><polyline points="2.5 7.5 5.8 10.5 11.5 3.5"></polyline></svg>
@@ -337,6 +469,46 @@ function buildDialogUrl(clipCount: number): string {
               <svg viewBox="0 0 14 14"><polyline points="2.5 7.5 5.8 10.5 11.5 3.5"></polyline></svg>
             </div>
             <span class="option-label">20 ms</span>
+          </div>
+        </div>
+
+        <div class="custom-row dimmed" id="customRow">
+          <label class="custom-label" for="customMsInput">Custom ms [1-500]:</label>
+          <input
+            type="text"
+            id="customMsInput"
+            class="custom-input"
+            inputmode="numeric"
+            autocomplete="off"
+            spellcheck="false"
+            value=""
+          />
+        </div>
+
+        <div class="shape-row">
+          <span class="shape-label">Shape:</span>
+          <div class="shape-options" id="shapeOptions">
+            <div class="shape-option selected" data-shape="default" role="checkbox" aria-checked="true" tabindex="0">
+              <div class="checkbox">
+                <svg viewBox="0 0 14 14"><polyline points="2.5 7.5 5.8 10.5 11.5 3.5"></polyline></svg>
+              </div>
+              <span class="option-label">Default</span>
+            </div>
+            <div class="shape-option" data-shape="s-style" role="checkbox" aria-checked="false" tabindex="0">
+              <div class="checkbox">
+                <svg viewBox="0 0 14 14"><polyline points="2.5 7.5 5.8 10.5 11.5 3.5"></polyline></svg>
+              </div>
+              <span class="option-label">S-Style</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="direction-row">
+          <div class="direction-option" id="fadeOutOnlyOption" role="checkbox" aria-checked="false" tabindex="0">
+            <div class="checkbox">
+              <svg viewBox="0 0 14 14"><polyline points="2.5 7.5 5.8 10.5 11.5 3.5"></polyline></svg>
+            </div>
+            <span class="option-label">Fade OUT Only</span>
           </div>
         </div>
       </fieldset>
@@ -373,17 +545,89 @@ function buildDialogUrl(clipCount: number): string {
 
   <script>
     (function () {
-      var canApply = ${hasClips ? "true" : "false"};
-      var selectedMs = "1";
-      var options = Array.prototype.slice.call(document.querySelectorAll(".option"));
+      var hasClips = ${hasClips ? "true" : "false"};
+      var selectedPresetMs = 1;
+      var lastPresetMs = 1;
+      var customMs = null;
+      var selectedShape = "default";
+      var fadeOutOnly = false;
 
-      function selectOption(ms) {
-        selectedMs = String(ms);
-        options.forEach(function (el) {
-          var isSelected = el.getAttribute("data-ms") === selectedMs;
+      var presetEls = Array.prototype.slice.call(document.querySelectorAll("#presetOptions .option"));
+      var shapeEls = Array.prototype.slice.call(document.querySelectorAll("#shapeOptions .shape-option"));
+      var customRow = document.getElementById("customRow");
+      var customInput = document.getElementById("customMsInput");
+      var fadeOutOnlyEl = document.getElementById("fadeOutOnlyOption");
+      var applyBtn = document.getElementById("applyBtn");
+
+      function getActiveFadeMs() {
+        return selectedPresetMs !== null ? selectedPresetMs : customMs;
+      }
+
+      function updateApplyState() {
+        applyBtn.disabled = !(hasClips && getActiveFadeMs() !== null);
+      }
+
+      function renderPresets() {
+        presetEls.forEach(function (el) {
+          var ms = Number(el.getAttribute("data-ms"));
+          var isSelected = selectedPresetMs === ms;
           el.classList.toggle("selected", isSelected);
           el.setAttribute("aria-checked", isSelected ? "true" : "false");
         });
+      }
+
+      function selectPreset(ms) {
+        selectedPresetMs = Number(ms);
+        lastPresetMs = selectedPresetMs;
+        renderPresets();
+        customRow.classList.add("dimmed");
+        if (document.activeElement === customInput) {
+          customInput.blur();
+        }
+        updateApplyState();
+      }
+
+      function clearPresets() {
+        selectedPresetMs = null;
+        renderPresets();
+      }
+
+      function sanitizeAndClampCustomInput() {
+        var digits = customInput.value.replace(/\D+/g, "");
+        if (digits.length === 0) {
+          customInput.value = "";
+          customMs = null;
+          updateApplyState();
+          return;
+        }
+
+        var parsed = parseInt(digits, 10);
+        if (isNaN(parsed) || parsed < 1) {
+          parsed = 1;
+        } else if (parsed > 500) {
+          parsed = 500;
+        }
+
+        customInput.value = String(parsed);
+        customMs = parsed;
+        clearPresets();
+        customRow.classList.remove("dimmed");
+        updateApplyState();
+      }
+
+      function selectShape(shape) {
+        selectedShape = shape === "s-style" ? "s-style" : "default";
+        shapeEls.forEach(function (el) {
+          var isSelected = el.getAttribute("data-shape") === selectedShape;
+          el.classList.toggle("selected", isSelected);
+          el.setAttribute("aria-checked", isSelected ? "true" : "false");
+        });
+      }
+
+      function toggleFadeOutOnly() {
+        fadeOutOnly = !fadeOutOnly;
+        fadeOutOnlyEl.classList.toggle("selected", fadeOutOnly);
+        fadeOutOnlyEl.setAttribute("aria-checked", fadeOutOnly ? "true" : "false");
       }
 
       function sendResult(resultString) {
@@ -400,23 +644,105 @@ function buildDialogUrl(clipCount: number): string {
         }
       }
 
-      options.forEach(function (el) {
+      function submitApply() {
+        var activeMs = getActiveFadeMs();
+        if (!hasClips || activeMs === null) {
+          return;
+        }
+        sendResult(
+          JSON.stringify({
+            fadeMs: activeMs,
+            fadeOutOnly: fadeOutOnly,
+            shape: selectedShape
+          })
+        );
+      }
+
+      presetEls.forEach(function (el) {
         el.addEventListener("click", function () {
-          selectOption(el.getAttribute("data-ms"));
+          selectPreset(el.getAttribute("data-ms"));
         });
         el.addEventListener("keydown", function (e) {
           if (e.key === " " || e.key === "Spacebar") {
             e.preventDefault();
-            selectOption(el.getAttribute("data-ms"));
+            selectPreset(el.getAttribute("data-ms"));
           }
         });
       });
 
-      document.getElementById("applyBtn").addEventListener("click", function () {
-        if (canApply) {
-          sendResult(selectedMs);
+      customInput.addEventListener("focus", function () {
+        customRow.classList.remove("dimmed");
+        if (customInput.value.trim().length > 0) {
+          sanitizeAndClampCustomInput();
         }
       });
+
+      customInput.addEventListener("keydown", function (e) {
+        if (e.ctrlKey || e.metaKey || e.altKey) {
+          return;
+        }
+        var allowedKeys = [
+          "Backspace",
+          "Delete",
+          "Tab",
+          "Escape",
+          "Enter",
+          "ArrowLeft",
+          "ArrowRight",
+          "Home",
+          "End"
+        ];
+        if (allowedKeys.indexOf(e.key) !== -1) {
+          return;
+        }
+        if (e.key.length === 1 && !/^[0-9]$/.test(e.key)) {
+          e.preventDefault();
+        }
+      });
+
+      customInput.addEventListener("input", function () {
+        sanitizeAndClampCustomInput();
+      });
+
+      customInput.addEventListener("blur", function () {
+        if (customInput.value.trim().length === 0) {
+          customInput.value = "";
+          customMs = null;
+          if (selectedPresetMs === null) {
+            selectedPresetMs = lastPresetMs;
+            renderPresets();
+          }
+          customRow.classList.add("dimmed");
+        } else if (selectedPresetMs !== null) {
+          customRow.classList.add("dimmed");
+        }
+        updateApplyState();
+      });
+
+      shapeEls.forEach(function (el) {
+        el.addEventListener("click", function () {
+          selectShape(el.getAttribute("data-shape"));
+        });
+        el.addEventListener("keydown", function (e) {
+          if (e.key === " " || e.key === "Spacebar") {
+            e.preventDefault();
+            selectShape(el.getAttribute("data-shape"));
+          }
+        });
+      });
+
+      fadeOutOnlyEl.addEventListener("click", function () {
+        toggleFadeOutOnly();
+      });
+
+      fadeOutOnlyEl.addEventListener("keydown", function (e) {
+        if (e.key === " " || e.key === "Spacebar") {
+          e.preventDefault();
+          toggleFadeOutOnly();
+        }
+      });
+
+      applyBtn.addEventListener("click", submitApply);
 
       document.getElementById("cancelBtn").addEventListener("click", function () {
         sendResult("cancel");
@@ -426,11 +752,13 @@ function buildDialogUrl(clipCount: number): string {
         if (e.key === "Escape") {
           e.preventDefault();
           sendResult("cancel");
-        } else if (e.key === "Enter" && canApply) {
+        } else if (e.key === "Enter") {
           e.preventDefault();
-          sendResult(selectedMs);
+          submitApply();
         }
       });
+
+      updateApplyState();
     })();
   </script>
 </body>
@@ -689,7 +1017,7 @@ function buildWav(
 
 function applyWavFades(
   buffer: Buffer,
-  fadeMs: number,
+  options: FadeOptions,
   expectedDurationSec?: number,
 ): Buffer {
   if (
@@ -789,20 +1117,38 @@ function applyWavFades(
     buffer.copy(pcmOut, 0, dataOffset, dataOffset + effectiveFrames * blockAlign);
   }
 
-  const requestedFadeFrames = Math.round((sampleRate * fadeMs) / 1000);
-  const fadeFrames = Math.min(requestedFadeFrames, Math.floor(effectiveFrames / 2));
+  const requestedFadeFrames = Math.round((sampleRate * options.fadeMs) / 1000);
+  const maxFadeFrames = options.fadeOutOnly ? effectiveFrames : Math.floor(effectiveFrames / 2);
+  const fadeFrames = Math.min(requestedFadeFrames, maxFadeFrames);
 
   if (fadeFrames > 0) {
     for (let i = 0; i < fadeFrames; i++) {
       const t = i / fadeFrames;
-      const gain = t * t;
+      const gain =
+        options.shape === "s-style"
+          ? 0.5 * (1 - Math.cos(Math.PI * t))
+          : t * t;
 
       const inFrameOffset = i * outBlockAlign;
       const outFrameOffset = (effectiveFrames - 1 - i) * outBlockAlign;
 
       for (let ch = 0; ch < outChannels; ch++) {
-        scaleSampleInPlace(pcmOut, inFrameOffset + ch * bytesPerSample, gain, audioFormat, bitsPerSample);
-        scaleSampleInPlace(pcmOut, outFrameOffset + ch * bytesPerSample, gain, audioFormat, bitsPerSample);
+        if (!options.fadeOutOnly) {
+          scaleSampleInPlace(
+            pcmOut,
+            inFrameOffset + ch * bytesPerSample,
+            gain,
+            audioFormat,
+            bitsPerSample,
+          );
+        }
+        scaleSampleInPlace(
+          pcmOut,
+          outFrameOffset + ch * bytesPerSample,
+          gain,
+          audioFormat,
+          bitsPerSample,
+        );
       }
     }
   }
@@ -813,7 +1159,7 @@ function applyWavFades(
 async function applyFadesToTargets(
   context: ExtensionContext<"1.0.0">,
   targets: ClipTarget[],
-  fadeMs: number,
+  options: FadeOptions,
 ): Promise<void> {
   if (targets.length === 0) {
     console.log("fadeizm: no active audio clips in selection.");
@@ -821,10 +1167,12 @@ async function applyFadesToTargets(
   }
 
   const tempo = context.application.song.tempo;
+  const modeLabel = options.fadeOutOnly ? "Out Only" : "In+Out";
+  const shapeLabel = options.shape === "s-style" ? "S-Style" : "Default";
   let fatalError: string | null = null;
 
   await context.ui.withinProgressDialog(
-    `fadeizm (${fadeMs} ms)`,
+    `fadeizm (${options.fadeMs} ms, ${modeLabel}, ${shapeLabel})`,
     { progress: 0 },
     async (update, abortSignal) => {
       const staged: StagedClip[] = [];
@@ -864,10 +1212,12 @@ async function applyFadesToTargets(
 
           const expectedDurationSec = tempo > 0 ? (duration * 60) / tempo : undefined;
           const rawWav = await fs.readFile(renderedPath);
-          const fadedWav = applyWavFades(rawWav, fadeMs, expectedDurationSec);
+          const fadedWav = applyWavFades(rawWav, options, expectedDurationSec);
 
           const tempDir = context.environment.tempDirectory ?? path.dirname(renderedPath);
-          const outFileName = `${sanitizeFileName(name)}_fadeizm_${fadeMs}ms_${Date.now()}_${i}.wav`;
+          const modeTag = options.fadeOutOnly ? "out" : "inout";
+          const shapeTag = options.shape === "s-style" ? "s" : "def";
+          const outFileName = `${sanitizeFileName(name)}_fadeizm_${options.fadeMs}ms_${modeTag}_${shapeTag}_${Date.now()}_${i}.wav`;
           const outPath = path.join(tempDir, outFileName);
 
           await fs.writeFile(outPath, fadedWav);
@@ -1010,16 +1360,16 @@ export function activate(activation: ActivationContext): void {
         return;
       }
 
-      if (!result || result === "cancel" || targets.length === 0) {
+      if (targets.length === 0) {
         return;
       }
 
-      const fadeMs = Number(result);
-      if (!ALLOWED_FADES_MS.has(fadeMs)) {
+      const options = parseDialogResult(result);
+      if (!options) {
         return;
       }
 
-      await applyFadesToTargets(context, targets, fadeMs);
+      await applyFadesToTargets(context, targets, options);
     })().catch((e) => {
       console.error("fadeizm error:", e);
       const msg = e instanceof Error ? e.message : String(e);
